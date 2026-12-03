@@ -64,6 +64,13 @@ class Store {
         if (data.settings.stars && !Number(data.settings.stars.streakBonus)) data.settings.stars.streakBonus = 2;
         data.settings.migratedStreak2 = true;
       }
+      // 0.11.0: קנס של 5 כוכבים על יום תרגול שהוחמץ (בקשת המשתמש). מי ששמר
+      // הגדרות כוכבים עם 0 — ברירת המחדל הקודמת — מקבל 5, פעם אחת. אחר כך
+      // ההורה יכול לשנות בחופשיות, כולל לכבות.
+      if (!data.settings.migratedMiss5) {
+        if (data.settings.stars && !Number(data.settings.stars.missPenalty)) data.settings.stars.missPenalty = 5;
+        data.settings.migratedMiss5 = true;
+      }
       // 0.3.0: התבניות ציור וגורם חסר הוסרו. תרגול פתוח שמכיל אותן נסגר, ומחר נבנה חדש.
       for (const s of data.sessions || []) {
         if (s.status === 'in_progress' && (s.plan || []).some(st => ['pic', 'miss'].includes(st.t))) s.status = 'abandoned';

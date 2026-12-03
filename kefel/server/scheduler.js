@@ -151,11 +151,14 @@ async function eveningTick(store, p) {
   if (at == null || p.minutes < at || s.lastEveningDate === p.date) return;
   s.lastEveningDate = p.date;
   store.save();
-  // קנס: רק אם ההורה הגדיר, רק ביום תרגול ורק לילד שיש לו כפולה פתוחה
+  // קנס: רק אם ההורה הגדיר, רק ביום תרגול ורק לילד שיש לו כפולה פתוחה.
+  // כל תרגול שהושלם באותו יום מבטל את הקנס, גם שעון וגם אימון נוסף — הקנס
+  // הוא על יום שבו הילד לא נגע באפליקציה, לא על בחירה בין המקצועות.
   const pen = Number(RW.starsConf(store).missPenalty) || 0;
   if (pen > 0) {
     for (const c of store.data.children) {
-      if (!c.active || !c.current || !S.isStudyDay(c, p.date) || S.dailyDone(store, c, p.date)) continue;
+      if (!c.active || !c.current || !S.isStudyDay(c, p.date)) continue;
+      if (store.data.sessions.some(x => x.childId === c.id && x.date === p.date && x.status === 'completed')) continue;
       const lost = RW.applyMissPenalty(store, c);
       if (lost && c.notifyService) {
         await send(store, { childId: c.id, kind: 'penalty', service: c.notifyService, title: TITLE,
@@ -190,4 +193,4 @@ function start(store) {
 }
 
 module.exports = { start, tick, send, notice, setPanelUrl, getPanelUrl, dailyMessage, notifySessionDone, notifyReady, doneMessage, doneSubject,
-  daySummary, doneMessage, TITLE };
+  daySummary, doneMessage, eveningTick, TITLE };

@@ -89,3 +89,54 @@ test('קבוצת התראות מתקבלת — אחרת כל החלפת נייד
   assert.ok(!real.isNotifyTarget('notify/../hack'));
   assert.ok(!real.isNotifyTarget('Mobile_App_X'));
 });
+
+// ---------- הקנס על יום שהוחמץ ----------
+// 5 כוכבים, רק ביום תרגול של הילד, ורק כשלא הושלם באותו יום שום תרגול.
+const U2 = require('../server/util');
+
+function penStore(sessions, stars = 20, days = null) {
+  const date = '2026-12-02';
+  return {
+    date,
+    data: {
+      settings: { stars: { missPenalty: 5 }, summaryTime: '20:30', notifyAdminDaySummary: false, adminNotifyService: '' },
+      children: [{ id: 1, name: 'נועם', active: true, current: 3, stars, starsEarned: stars,
+        days: days || [U2.dowOf(date)], notifyService: 'mobile_app_test' }],
+      sessions, notifications: [], notices: [],
+    },
+    nextId: () => 1,
+    save() {},
+  };
+}
+const evening = { date: '2026-12-02', minutes: 21 * 60 };
+
+test('יום תרגול בלי שום תרגול: יורדים 5 כוכבים', async () => {
+  const s = penStore([]);
+  await SC.eveningTick(s, evening);
+  assert.strictEqual(s.data.children[0].stars, 15);
+  assert.match(sent[sent.length - 1].message, /5 כוכבים/);
+});
+
+test('תרגול שעון באותו יום מבטל את הקנס — הילד כן נגע באפליקציה', async () => {
+  const s = penStore([{ id: 9, childId: 1, date: '2026-12-02', kind: 'practice', subject: 'clock', status: 'completed' }]);
+  await SC.eveningTick(s, evening);
+  assert.strictEqual(s.data.children[0].stars, 20);
+});
+
+test('תרגול שנפתח ולא הושלם לא מציל מהקנס', async () => {
+  const s = penStore([{ id: 9, childId: 1, date: '2026-12-02', kind: 'daily', status: 'in_progress' }]);
+  await SC.eveningTick(s, evening);
+  assert.strictEqual(s.data.children[0].stars, 15);
+});
+
+test('ביום שאינו יום תרגול אין קנס', async () => {
+  const s = penStore([], 20, [(U2.dowOf('2026-12-02') + 1) % 7]);
+  await SC.eveningTick(s, evening);
+  assert.strictEqual(s.data.children[0].stars, 20);
+});
+
+test('היתרה לא יורדת מתחת לאפס', async () => {
+  const s = penStore([], 2);
+  await SC.eveningTick(s, evening);
+  assert.strictEqual(s.data.children[0].stars, 0);
+});
