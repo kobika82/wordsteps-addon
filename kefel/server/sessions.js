@@ -11,6 +11,8 @@ const { HttpError } = U;
 
 const isStudyDay = (child, date) => (child.days || []).includes(U.dowOf(date));
 const tableRec = (child, n) => (child.tables || []).find(t => t.n === Number(n)) || null;
+// בקשת לימוד חוזר לא מוציאה כפולה מכאן: הילד כבר יודע אותה, והיא חייבת
+// להמשיך להופיע בחזרות. אחרת היא נעלמת בשקט מהתרגול עד שתהפוך שוב ליומית.
 const learnedTables = child => (child.tables || []).filter(t => t.learnedAt).map(t => t.n);
 
 function todaysSessions(store, child, date) {
@@ -33,7 +35,10 @@ function phaseOf(store, child, date = U.today()) {
   const n = child.current;
   const rec = tableRec(child, n);
   if (!rec) return null;
-  if (!rec.learnedAt) return { phase: 'learn', day: 1, solo: soloDays(store) };
+  // learnedAt הוא עובדה היסטורית: שלב הלימוד הושלם פעם. בקשת לימוד חוזר
+  // נשמרת בנפרד (relearn), כי כפולה שההורה רוצה ללמוד שוב היא עדיין כפולה
+  // שנלמדה — ואסור שהיא תיפול מחזרות ה-mix בזמן שמחכים ללימוד.
+  if (!rec.learnedAt || rec.relearn) return { phase: 'learn', day: 1, solo: soloDays(store) };
   const before = new Set(store.data.sessions.filter(s => s.childId === child.id && s.table === n && s.kind === 'daily'
     && s.status === 'completed' && s.date < date).map(s => s.date)).size;
   const day = before + 1;
@@ -63,7 +68,8 @@ function homeState(store, child) {
   const clockLevel = Number(child.clockLevel) || 0;
   if (!n) return { mode: 'none', tables, extra, clockLevel, date };
   const ph = phaseOf(store, child, date);
-  const base = { table: n, needLearn: !tableRec(child, n)?.learnedAt, phase: ph.phase, phaseDay: ph.day, soloDays: ph.solo,
+  const curRec = tableRec(child, n);
+  const base = { table: n, needLearn: !curRec?.learnedAt || !!curRec?.relearn, phase: ph.phase, phaseDay: ph.day, soloDays: ph.solo,
     mixTables: learnedTables(child).length, state: M.tableState(facts, n), tables, date, clockLevel: Number(child.clockLevel) || 0,
     studyDay: isStudyDay(child, date) };
   const open = inProgress(store, child, date);
@@ -177,7 +183,10 @@ function markLearned(store, child, id, step) {
   s.results[step] = { learned: true };
   s.step = Math.max(s.step, step + 1);
   const rec = tableRec(child, st.n);
-  if (rec && !rec.learnedAt) rec.learnedAt = U.now().toISOString();
+  if (rec) {
+    if (!rec.learnedAt) rec.learnedAt = U.now().toISOString();
+    rec.relearn = false;
+  }
   store.save();
   return { ok: true };
 }

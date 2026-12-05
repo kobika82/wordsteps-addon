@@ -72,6 +72,23 @@ class Store {
         if (data.settings.stars && Number(data.settings.stars.missPenalty) === 5) data.settings.stars.missPenalty = 0;
         data.settings.cancelledMiss5 = true;
       }
+      // 0.11.2: עד כאן "ללמוד שוב" מחק את learnedAt, והכפולה נשרה בשקט
+      // מחזרות ה-mix (learnedTables נשען על השדה הזה). מכאן הבקשה נשמרת
+      // בשדה relearn נפרד. השלמה חד-פעמית: כפולה שאינה הנוכחית, בלי
+      // learnedAt, אבל עם תרגול מאחוריה — הלימוד שלה כבר קרה בפועל.
+      if (!data.settings.migratedRelearn) {
+        for (const c of data.children || []) {
+          const facts = (data.facts || {})[c.id] || {};
+          for (const t of c.tables || []) {
+            if (t.learnedAt || t.n === c.current) continue;
+            const practiced = Object.values(facts).some(r => (r.a === t.n || r.b === t.n) && r.attempts > 0) ||
+              (data.sessions || []).some(s => s.childId === c.id && s.status === 'completed' &&
+                (s.table === t.n || (s.plan || []).some(x => x.n === t.n)));
+            if (practiced) t.learnedAt = t.openedAt || new Date().toISOString();
+          }
+        }
+        data.settings.migratedRelearn = true;
+      }
       // 0.3.0: התבניות ציור וגורם חסר הוסרו. תרגול פתוח שמכיל אותן נסגר, ומחר נבנה חדש.
       for (const s of data.sessions || []) {
         if (s.status === 'in_progress' && (s.plan || []).some(st => ['pic', 'miss'].includes(st.t))) s.status = 'abandoned';

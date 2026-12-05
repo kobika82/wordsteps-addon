@@ -252,3 +252,43 @@ test('ביטול תרגול נוסף מסיר אותו מהילד', async () => 
   assert.strictEqual((await admin('DELETE', `children/${childId}/extra`)).status, 200);
   assert.strictEqual((await kid('GET', 'child/home')).data.extra, null);
 });
+
+// ---- בקשת לימוד חוזר מול "הכפולה נלמדה" ----
+// עד 0.11.2 "ללמוד שוב" מחק את learnedAt, והכפולה נשרה בשקט מחזרות ה-mix:
+// היא הראתה 10/10 אבל "טרם נלמדה", ולא חזרה לתרגול עד שהפכה שוב ליומית.
+test('בקשת לימוד חוזר לא מבטלת את העובדה שהכפולה נלמדה', async () => {
+  const before = (await admin('GET', 'children/' + childId)).data.child.tables.filter(t => t.learnedAt).map(t => t.n);
+  assert.ok(before.length >= 1, 'יש כפולה שנלמדה');
+  const n = before[0];
+
+  assert.strictEqual((await admin('POST', `children/${childId}/relearn`, { n })).status, 200);
+  const t = (await admin('GET', 'children/' + childId)).data.child.tables.find(x => x.n === n);
+  assert.ok(t.learnedAt, 'התאריך נשמר');
+  assert.strictEqual(t.relearn, true, 'הבקשה נרשמה בשדה נפרד');
+
+  const after = (await admin('GET', 'children/' + childId)).data.child.tables.filter(x => x.learnedAt).map(x => x.n);
+  assert.deepStrictEqual(after.sort(), before.sort(), 'הכפולה לא נשרה מרשימת הנלמדות');
+
+  assert.strictEqual((await admin('POST', `children/${childId}/relearn`, { n, cancel: true })).status, 200);
+  assert.strictEqual((await admin('GET', 'children/' + childId)).data.child.tables.find(x => x.n === n).relearn, false);
+});
+
+test('סימון ידני מחזיר כפולה תקועה לרשימת הנלמדות', async () => {
+  // מצב כמו שנוצר בגרסאות קודמות: כפולה מתורגלת בלי תאריך לימוד
+  const n = 7;
+  await admin('POST', `children/${childId}/unlock`, { n, notify: false });
+  const cur = (await admin('GET', 'children/' + childId)).data.child.current;
+  assert.strictEqual(cur, n);
+  const rec = store.child(childId).tables.find(t => t.n === n);
+  rec.learnedAt = null;
+  assert.ok(!(await admin('GET', 'children/' + childId)).data.child.tables.find(t => t.n === n).learnedAt);
+
+  assert.strictEqual((await admin('POST', `children/${childId}/mark-learned`, { n })).status, 200);
+  const t = (await admin('GET', 'children/' + childId)).data.child.tables.find(x => x.n === n);
+  assert.ok(t.learnedAt, 'מסומנת כנלמדה');
+  assert.strictEqual((await kid('GET', 'child/home')).data.needLearn, false, 'התרגול הבא כבר לא מתחיל בשלב לימוד');
+});
+
+test('כפולה שלא נפתחה לא ניתנת לסימון', async () => {
+  assert.strictEqual((await admin('POST', `children/${childId}/mark-learned`, { n: 6 })).status, 400);
+});

@@ -187,7 +187,7 @@ route('GET', '/api/child/progress', 'child', async ({ child }) => {
   const done = store.data.sessions.filter(s => s.childId === child.id && s.status === 'completed');
   return {
     name: child.name, stars: child.stars || 0, earned: child.starsEarned || 0,
-    tables: (child.tables || []).map(t => ({ n: t.n, learned: !!t.learnedAt, ...M.tableState(facts, t.n) })),
+    tables: (child.tables || []).map(t => ({ n: t.n, learned: !!t.learnedAt, relearn: !!t.relearn, ...M.tableState(facts, t.n) })),
     sessions: done.length, days: new Set(done.map(s => s.date)).size,
     perfect: done.filter(s => s.summary && s.summary.pct === 100).length
   };
@@ -396,12 +396,24 @@ route('POST', '/api/children/:id/current', 'admin', async ({ params, body }) => 
   store.save();
   return childRow(c);
 });
-// ללמוד שוב: בתרגול הבא יופיע שוב שלב הלימוד
+// ללמוד שוב: בתרגול הבא של הכפולה הזו יופיע שוב שלב הלימוד. learnedAt
+// נשאר במקומו — אחרת הכפולה נושרת מחזרות ה-mix עד שתהפוך שוב ליומית.
 route('POST', '/api/children/:id/relearn', 'admin', async ({ params, body }) => {
   const c = childOr404(params.id);
   const rec = S.tableRec(c, tableNum(body.n));
   if (!rec) throw new HttpError(400, 'הכפולה הזו עוד לא נפתחה');
-  rec.learnedAt = null;
+  rec.relearn = !body.cancel;
+  store.save();
+  return childRow(c);
+});
+// סימון ידני שהכפולה נלמדה: ילד שלמד מחוץ לאפליקציה, או כפולה שנתקעה
+// בלי התאריך. בלי זה אין דרך להחזיר כפולה לחזרות אלא להפוך אותה ליומית.
+route('POST', '/api/children/:id/mark-learned', 'admin', async ({ params, body }) => {
+  const c = childOr404(params.id);
+  const rec = S.tableRec(c, tableNum(body.n));
+  if (!rec) throw new HttpError(400, 'הכפולה הזו עוד לא נפתחה');
+  if (!rec.learnedAt) rec.learnedAt = U.now().toISOString();
+  rec.relearn = false;
   store.save();
   return childRow(c);
 });

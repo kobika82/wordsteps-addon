@@ -199,7 +199,7 @@
           h('div.n', '×' + n), h('div.small', '🔒 לפתוח'));
       }
       return h('button.tbox' + (c.current === n ? '.current' : ''), { onclick: () => tableMenu(c, t, reload) },
-        h('div.n', '×' + n), h('div.small', c.current === n ? '⭐ הכפולה היומית' : t.learnedAt ? 'נלמדה' : 'טרם נלמדה'),
+        h('div.n', '×' + n), h('div.small', c.current === n ? '⭐ הכפולה היומית' : t.learnedAt ? (t.relearn ? 'נלמדה · לימוד חוזר' : 'נלמדה') : 'טרם נלמדה'),
         h('div.bar', h('i', { style: { width: t.pct + '%' } })), h('div.small', `${t.mastered}/10`));
     }));
 
@@ -245,10 +245,16 @@
     const act = (label, fn, cls = '') => h('button.btn' + cls, { onclick: (e) => KF.busy(e.currentTarget, async () => { await fn(); m.close(); after(); }) }, label);
     const m = KF.modal(`כפולות של ${t.n}`, h('div',
       h('p', `נפתחה ${KF.fmtTime(t.openedAt)}. ${t.learnedAt ? 'שלב הלימוד הושלם ' + KF.fmtTime(t.learnedAt) + '.' : 'שלב הלימוד עוד לא הושלם.'} יודע/ת היטב ${t.mastered} מתוך 10.`),
+      t.relearn ? h('p.small.muted', 'מחכה ללימוד חוזר: שלב הלימוד יופיע כשהכפולה הזו תהיה הכפולה היומית. בינתיים היא ממשיכה להופיע בחזרות.') : null,
+      !t.learnedAt && t.mastered > 0 ? h('p.small.muted', 'הכפולה לא מסומנת כנלמדה, ולכן היא לא נכנסת לחזרות על כל הכפולות. אם הילד/ה כבר יודע/ת אותה — אפשר לסמן ידנית.') : null,
       h('div.facts', { dir: 'ltr' }, t.facts.map(f => h('span.fact.' + ST_CLS[f.status], h('small', `${f.k}×${t.n}`), h('b', String(f.product))))),
       h('div.row', { style: { marginTop: '14px' } },
         c.current !== t.n ? act('⭐ להפוך לכפולה היומית', () => KF.post(`children/${c.id}/current`, { n: t.n }), '.primary') : null,
-        t.learnedAt ? act('📖 ללמוד שוב (שלב לימוד בתרגול הבא)', () => KF.post(`children/${c.id}/relearn`, { n: t.n })) : null,
+        t.learnedAt
+          ? (t.relearn
+            ? act('↩︎ לבטל את הלימוד החוזר', () => KF.post(`children/${c.id}/relearn`, { n: t.n, cancel: true }))
+            : act('📖 ללמוד שוב (שלב לימוד בתרגול הבא)', () => KF.post(`children/${c.id}/relearn`, { n: t.n })))
+          : act('✓ לסמן שהכפולה נלמדה', () => KF.post(`children/${c.id}/mark-learned`, { n: t.n })),
         h('button.btn', { onclick: () => { m.close(); KF.go('#/try/' + t.n); } }, '👀 לנסות כמו הילד'),
         h('span.grow'),
         h('button.btn.danger', { onclick: (e) => { if (confirm('לנעול את הכפולה? מה שהילד כבר יודע נשמר.')) KF.busy(e.currentTarget, async () => { await KF.del(`children/${c.id}/tables/${t.n}`); m.close(); after(); }); } }, '🔒 לנעול'))));
