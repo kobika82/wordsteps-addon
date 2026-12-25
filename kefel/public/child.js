@@ -21,7 +21,7 @@
     const nav = h('nav.kid-nav',
       h('a' + (tab === 'home' ? '.on' : ''), { href: '#/' }, '🏠 בית'),
       h('a' + (tab === 'progress' ? '.on' : ''), { href: '#/progress' }, '📈 התקדמות'),
-      h('a' + (tab === 'clock' ? '.on' : ''), { href: '#/clock' }, '🕐 שעון'),
+      KF.me.meta.clockOn ? h('a' + (tab === 'clock' ? '.on' : ''), { href: '#/clock' }, '🕐 שעון') : null,
       h('a' + (tab === 'rewards' ? '.on' : ''), { href: '#/rewards' }, '🎁 פרסים'));
     // תרגול על המכשיר של ההורה: בלי השלט הזה אין שום סימן למי נרשמים
     // הכוכבים, ואין דרך לחזור למסך המנהל.
@@ -35,7 +35,8 @@
     KF.route('/', home);
     KF.route('/progress', progress);
     KF.route('/rewards', rewards);
-    KF.route('/clock', clockPage);
+    // גם המסלול ולא רק הלשונית: ילד ששמר סימנייה או לחץ "אחורה" מגיע לכאן.
+    KF.route('/clock', () => (KF.me.meta.clockOn ? clockPage() : KF.go('#/')));
     KF.route('/learn/:n', n => learnFlow(Number(n), { onDone: () => KF.go('#/'), doneLabel: 'סיום 🏠', replay: true }));
   };
 
@@ -114,7 +115,10 @@
       h('button.big-btn.green', { onclick: async (e) => { await KF.post('child/retro-bonus/seen').catch(() => {}); e.currentTarget.closest('.retro').remove(); } }, 'יש! 🎉')) : null;
     // תרגול נוסף שההורה נתן. מוצג מעל התרגול היומי, כי הוא אירוע חד-פעמי —
     // ועם הכוכבים כתובים, כדי שהילד ידע מראש מה מחכה לו.
-    const extra = d.extra ? h('div.kid-card.center.today',
+    // תרגול שעון שנשלח לפני הכיבוי לא מוצג — אחרת הוא יושב במסך הבית
+    // ככפתור שתמיד נכשל.
+    const showExtra = d.extra && (d.extra.type !== 'clock' || KF.me.meta.clockOn);
+    const extra = showExtra ? h('div.kid-card.center.today',
       h('div.tag', 'תרגול מיוחד'),
       h('div.big-emo', d.extra.type === 'clock' ? '🕐' : '🎁'),
       h('h2.table-title', d.extra.type === 'clock' ? 'שעון' : `כפולות של ${d.extra.tables.join(' ו-')}`,

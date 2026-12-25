@@ -111,7 +111,7 @@
     const learned = (c.tables || []).filter(t => t.learnedAt).map(t => t.n).sort((a, b) => a - b);
     const box = h('div.card', h('h2', '🎁 תרגול נוסף'));
 
-    if (!learned.length && !Number(c.clockLevel)) {
+    if (!learned.length && !(KF.me.meta.clockOn && Number(c.clockLevel))) {
       box.append(h('p.muted', 'אפשר לתת תרגול נוסף אחרי שנלמדה כפולה, או אחרי שנפתחה רמת שעון.'));
       return box;
     }
@@ -150,7 +150,7 @@
           reload();
         }) }, 'שליחת תרגול כפולות'),
         // אותו תרגול נוסף, רק על שעון. אותם כוכבים ואותו מספר שאלות.
-        Number(c.clockLevel) ? h('button.btn', { onclick: (e) => KF.busy(e.currentTarget, async () => {
+        KF.me.meta.clockOn && Number(c.clockLevel) ? h('button.btn', { onclick: (e) => KF.busy(e.currentTarget, async () => {
           const r = await KF.post(`children/${c.id}/extra`, { type: 'clock', level: c.clockLevel, stars: +stars.value, questions: +count.value });
           KF.toast(r.notified && r.notified.ok ? 'נשלח לילד ✓' : 'נוצר (ההתראה לא נשלחה)', !(r.notified && r.notified.ok));
           reload();
@@ -167,6 +167,7 @@
     { id: 3, name: 'כל 5 דקות' },
   ];
   function clockCard(c, reload) {
+    if (!KF.me.meta.clockOn) return null;
     const open = Number(c.clockLevel) || 0;
     const box = h('div.card', h('h2', '🕐 שעון'),
       h('p.small.muted', 'מגרש המשחקים פתוח תמיד. שאלות נפתחות לפי הרמה שתבחרו כאן.'));
@@ -395,6 +396,7 @@
       mixMax: h('input', { type: 'number', min: 1, max: 10, value: s.mixMaxTables ?? 4, style: { maxWidth: '100px' } }),
       done: chk(s.notifyAdminSessionDone), ready: chk(s.notifyAdminReady), unlock: chk(s.notifyChildOnUnlock), sum: chk(s.notifyAdminDaySummary),
       sumTime: h('input', { type: 'text', value: s.summaryTime, placeholder: 'HH:MM', style: { maxWidth: '110px' } }),
+      clockOn: chk(s.clockOn === true),
       clockBonus: chk(s.clockDailyBonus !== false),
       clockStars: h('input', { type: 'number', min: 0, max: 50, value: s.clockDailyStars ?? 5, style: { maxWidth: '100px' } })
     };
@@ -420,7 +422,9 @@
         h('p.small.muted', 'כדי לא להעמיס, התרגול באותו אורך בכל השלבים. בחזרה נבחרות בכל יום עד כמה כפולות (קודם החלשות, ואז אלה שלא חזרו עליהן הכי הרבה זמן), כך שכולן חוזרות לאורך הימים. שאלה שנענתה לא נכון חוזרת בסוף התרגול, ולא נספרת שוב בציון.')),
       h('div.card', h('h2', '🕐 השעון'),
         h('div.checks', { style: { flexDirection: 'column' } },
+          h('label', I.clockOn, 'להפעיל את מודול השעון'),
           h('label', I.clockBonus, 'תרגול השעון הראשון בכל יום מזכה בכוכבים')),
+        h('p.small.muted', 'כשהמודול כבוי הלשונית נעלמת מהילדים והשאלות נסגרות. שום דבר לא נמחק — רמת השעון של כל ילד, הכוכבים שנצברו וההיסטוריה ממתינים כמו שהם, וחוזרים ברגע שמדליקים.'),
         h('div.grid3', { style: { marginTop: '10px' } },
           h('label.f', h('span', 'כמה כוכבים'), I.clockStars)),
         h('p.small.muted', 'הכוכבים ניתנים בנוסף למה שהתרגול עצמו נותן, ופעם אחת ביום — בין אם זה תרגול חופשי ובין אם זה תרגול שאתם שלחתם. בלי זה לתרגול חופשי של השעון אין שום תמורה, והוא פשוט לא נעשה.'),
@@ -432,6 +436,7 @@
         await KF.put('settings', {
           adminNotifyService: I.service.value, questions: +I.questions.value, soloDays: +I.soloDays.value, mixMaxTables: +I.mixMax.value,
           notifyAdminSessionDone: I.done.checked, notifyAdminReady: I.ready.checked, notifyChildOnUnlock: I.unlock.checked,
+          clockOn: I.clockOn.checked,
           notifyAdminDaySummary: I.sum.checked, summaryTime: I.sumTime.value,
           clockDailyBonus: I.clockBonus.checked, clockDailyStars: +I.clockStars.value,
           adminUserIds: [...s.adminUserIds.filter(id => !admins.some(x => x.u.id === id)), ...admins.filter(x => x.cb.checked).map(x => x.u.id)]

@@ -22,6 +22,10 @@ function emptyData() {
       notifyAdminDaySummary: false,  // סיכום יומי להורה
       summaryTime: '20:30',          // שעת הסיכום והקנס (אם מוגדר)
       stars: null,                   // נוסחת הכוכבים; null = ברירת המחדל ב-rewards.js
+      clockOn: false,                // מודול השעון. כבוי מאז 25/12/2026 לבקשת קובי —
+                                     // "יש דברים חשובים יותר ללמד". הנתונים נשמרים:
+                                     // clockLevel של כל ילד, הכוכבים וההיסטוריה.
+                                     // הדלקה חוזרת: מתג במסך ההגדרות.
       clockDailyBonus: true,         // תרגול השעון הראשון בכל יום מזכה בכוכבים
       clockDailyStars: 5,            // כמה
       rewards: [                     // קטלוג הפרסים; ההורה יכול לשנות הכול

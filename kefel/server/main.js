@@ -149,10 +149,14 @@ function route(method, pattern, role, handler) {
   routes.push({ method, re, keys, role, handler });
 }
 
+// מודול השעון כבוי או דלוק. ברירת המחדל כבויה, ולכן === true ולא !== false:
+// מאגר ישן בלי השדה צריך להיות כבוי, לא דלוק.
+const clockOn = () => store.data.settings.clockOn === true;
+
 route('GET', '/api/me', 'any', async (ctx) => {
   const base = {
     role: ctx.role, user: ctx.user ? { id: ctx.user.id, name: ctx.user.displayName || ctx.user.name } : null,
-    meta: { themes: M.THEMES, statusHe: M.STATUS_HE, today: U.today(), dev: DEV }
+    meta: { themes: M.THEMES, statusHe: M.STATUS_HE, today: U.today(), dev: DEV, clockOn: clockOn() }
   };
   if (ctx.child) base.child = { id: ctx.child.id, name: ctx.child.name, gender: ctx.child.gender, stars: ctx.child.stars || 0 };
   // המסך צריך לדעת שזה תרגול של הורה, כדי להציג דרך חזרה
@@ -172,7 +176,15 @@ route('GET', '/api/child/home', 'child', async ({ child }) => ({
 }));
 route('POST', '/api/child/intro/seen', 'child', async ({ child }) => { child.introSeen = true; store.save(); return { ok: true }; });
 route('POST', '/api/child/retro-bonus/seen', 'child', async ({ child }) => { if (child.retroBonus) child.retroBonus.seen = true; store.save(); return { ok: true }; });
-route('POST', '/api/child/session/start', 'child', async ({ child, body }) => S.startSession(store, child, body));
+route('POST', '/api/child/session/start', 'child', async ({ child, body }) => {
+  // החסימה כאן ולא רק במסך: מסך פתוח בטאב ישן עדיין יודע לשלוח mode: 'clock'.
+  // תרגול נוסף מסוג שעון שנשלח לפני הכיבוי נחסם גם הוא — אחרת הוא ממתין
+  // במסך הבית ואי אפשר להיפטר ממנו.
+  const isClock = body && (body.mode === 'clock'
+    || (body.mode === 'extra' && (child.extra || {}).type === 'clock'));
+  if (isClock && !clockOn()) throw new HttpError(400, 'מודול השעון כבוי');
+  return S.startSession(store, child, body);
+});
 route('POST', '/api/child/session/:id/learned', 'child', async ({ child, params, body }) => S.markLearned(store, child, params.id, Number(body.step)));
 route('POST', '/api/child/session/:id/answer', 'child', async ({ child, params, body }) => S.answer(store, child, params.id, Number(body.step), body.answer));
 route('POST', '/api/child/session/:id/complete', 'child', async ({ child, params }) => {
@@ -350,6 +362,7 @@ route('POST', '/api/children/:id/extra', 'admin', async ({ params, body }) => {
   const questions = int(body.questions, 4, 40, Number(store.data.settings.questions) || 10);
   let what;
   if (body.type === 'clock') {
+    if (!clockOn()) throw new HttpError(400, 'מודול השעון כבוי');
     const open = Number(c.clockLevel) || 0;
     if (!open) throw new HttpError(400, 'עוד לא נפתחה רמת שעון לילד');
     const level = int(body.level, 1, Math.min(open, CL.LEVELS.length), open);
@@ -375,6 +388,7 @@ route('POST', '/api/children/:id/extra', 'admin', async ({ params, body }) => {
 
 // רמת השעון שנפתחה לילד. ההורה מעלה אותה כשהילד מוכן, כמו פתיחת כפולה.
 route('POST', '/api/children/:id/clock-level', 'admin', async ({ params, body }) => {
+  if (!clockOn()) throw new HttpError(400, 'מודול השעון כבוי');
   const c = childOr404(params.id);
   c.clockLevel = int(body.level, 0, CL.LEVELS.length, 0);
   store.save();
@@ -498,6 +512,7 @@ route('PUT', '/api/settings', 'admin', async ({ body }) => {
   if ('soloDays' in body) s.soloDays = int(body.soloDays, 0, 14, 2);
   if ('mixMaxTables' in body) s.mixMaxTables = int(body.mixMaxTables, 1, 10, 4);
   for (const k of ['notifyAdminSessionDone', 'notifyAdminReady', 'notifyChildOnUnlock', 'notifyAdminDaySummary']) if (k in body) s[k] = !!body[k];
+  if ('clockOn' in body) s.clockOn = !!body.clockOn;
   if ('clockDailyBonus' in body) s.clockDailyBonus = !!body.clockDailyBonus;
   if ('clockDailyStars' in body) s.clockDailyStars = int(body.clockDailyStars, 0, 50, 5);
   if ('summaryTime' in body && U.toMinutes(body.summaryTime) != null) s.summaryTime = body.summaryTime;
