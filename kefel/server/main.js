@@ -505,6 +505,19 @@ function systemStatus() {
   return { ha: { mode: ha.mode, connected: ha.connected() }, panelUrl: scheduler.getPanelUrl(), timeZone: U.timeZone(), now: U.localParts(), dev: DEV };
 }
 route('GET', '/api/settings', 'admin', async () => ({ settings: store.data.settings, status: systemStatus() }));
+
+// ---- ייצוא מלא, לקראת איחוד האפליקציות ----
+// **אי אפשר לקרוא את /data/store.json של תוסף מבחוץ** — לא דרך SSH
+// (`/mnt/data/supervisor/addons` לא קיים ו-docker חסום) ולא דרך
+// ה-Supervisor. הדרך היחידה להוציא את הנתונים היא התוסף עצמו, ולכן
+// הנקודה הזו קיימת.
+//
+// היא מחזירה את המאגר **כפי שהוא**, בלי סינון: העברה חלקית שמשמיטה
+// אוסף היא בדיוק הדרך לאבד היסטוריה בלי לשים לב. גישת מנהל בלבד.
+route('GET', '/api/export', 'admin', async () => ({
+  app: 'kefel', exportedAt: new Date().toISOString(), data: store.data,
+}));
+
 route('PUT', '/api/settings', 'admin', async ({ body }) => {
   const s = store.data.settings;
   if ('adminNotifyService' in body) s.adminNotifyService = ha.isNotifyTarget(body.adminNotifyService) ? body.adminNotifyService : '';
